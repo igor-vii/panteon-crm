@@ -1,0 +1,7 @@
+node_modules/
+.env
+panteon-data.json
+panteon-data.json.backup
+panteon-data.json.tmp
+*.log
+.DS_Store
