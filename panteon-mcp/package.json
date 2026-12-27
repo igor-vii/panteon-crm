@@ -1,0 +1,18 @@
+{
+  "name": "panteon-mcp",
+  "version": "1.2.0",
+  "description": "MCP-сервер для личной CRM «Пантеон» (Аргус · Зевс · Секретариат): контакты, сделки, задачи — через ИИ-ассистента",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0"
+  },
+  "license": "MIT"
+}
