@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Пантеон CRM</title>
+<style>
+:root{
+  --bg:#f2f4f8; --card:#ffffff; --ink:#1c2333; --muted:#6b7280;
+  --accent:#27447f; --accent-soft:#e7ecff; --gold:#c9a227;
+  --border:#dbe1ea; --radius:12px;
+  --blue:#2563eb; --amber:#d97706; --green:#16a34a; --red:#dc2626;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,'Segoe UI',Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:linear-gradient(135deg,#16244c,#27447f 60%,#2e549c);color:#fff;padding:22px 28px}
+.header-row{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;max-width:1400px;margin:0 auto}
+h1{font-size:24px;letter-spacing:.3px;display:flex;align-items:center;gap:10px}
+.logo{width:34px;height:34px;border-radius:8px;background:var(--gold);color:#16244c;font-weight:800;display:inline-flex;align-items:center;justify-content:center;font-size:18px}
+.subtitle{opacity:.85;font-size:13px;margin-top:4px}
+.hbtn{padding:9px 16px;border-radius:8px;font:inherit;font-weight:600;cursor:pointer;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.08);color:#fff}
+.hbtn.gold{background:var(--gold);border-color:var(--gold);color:#221a02}
+.hbtn:hover{filter:brightness(1.08)}
+.header-actions{display:flex;gap:10px;flex-wrap:wrap}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 28px;background:#fff;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:10}
+#tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tab{padding:7px 14px;border-radius:999px;border:1px solid var(--border);background:#fff;cursor:pointer;font:inherit;font-size:14px}
+.tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tab .cnt{opacity:.7;margin-left:4px}
+.spacer{flex:1}
+#search{padding:9px 12px;border:1px solid var(--border);border-radius:8px;min-width:220px;font:inherit}
+main{padding:20px 28px 40px;max-width:1400px;margin:0 auto}
+.stats{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:16px;color:var(--muted);font-size:13px}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;align-items:start}
+@media(max-width:900px){.board{grid-template-columns:1fr}.toolbar{padding:12px 16px}header{padding:18px 16px}main{padding:16px}}
+.col{background:#e9edf4;border-radius:var(--radius);padding:12px;min-height:200px}
+.col.over{outline:2px dashed var(--accent);outline-offset:-2px}
+.col-h{font-size:15px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.cnt{background:#fff;border-radius:999px;padding:1px 9px;font-size:12px;color:var(--muted)}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.dot-blue{background:var(--blue)}.dot-amber{background:var(--amber)}.dot-green{background:var(--green)}
+.col-body{display:flex;flex-direction:column;gap:10px}
+.empty{color:var(--muted);font-size:13px;text-align:center;padding:18px 0}
+.card{background:var(--card);border-radius:10px;padding:12px;box-shadow:0 1px 3px rgba(16,22,43,.08);border:1px solid var(--border);cursor:grab}
+.card:active{cursor:grabbing}
+.card.dragging{opacity:.5}
+.card-title{font-size:15px;margin:2px 0 4px;line-height:1.35}
+.card-top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.proj{background:var(--accent);color:#fff;font-size:11px;padding:2px 8px;border-radius:999px;font-weight:600}
+.due{font-size:12px;color:var(--muted)}
+.due.overdue{color:var(--red);font-weight:700}
+.client{display:inline-block;margin:6px 0 2px;padding:3px 10px;background:var(--accent-soft);color:var(--accent);border:1px solid #d6e0f5;border-radius:999px;font-size:13px;font-weight:700}
+.desc{font-size:13px;color:var(--muted);margin-top:6px;white-space:pre-wrap}
+.created{font-size:11px;color:#9aa3b2;margin-top:8px}
+.card-actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}
+.mini{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid var(--border);background:#fff;cursor:pointer;color:var(--ink)}
+.mini:hover{border-color:var(--accent);color:var(--accent)}
+.mini.danger:hover{border-color:var(--red);color:var(--red)}
+.statusSel{font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:#fff}
+.overlay{position:fixed;inset:0;background:rgba(16,22,43,.55);display:none;align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto;z-index:50}
+.overlay.open{display:flex}
+.modal{background:#fff;border-radius:14px;max-width:640px;width:100%;padding:20px 22px;box-shadow:0 12px 40px rgba(16,22,43,.25)}
+.modal.wide{max-width:760px}
+.mhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.mhead h2{font-size:18px}
+.x{background:none;border:none;font-size:22px;cursor:pointer;color:var(--muted);line-height:1}
+.hint{font-size:13px;color:var(--muted);margin-bottom:12px;line-height:1.5}
+.frow{margin-bottom:14px}
+.frow label{display:block;font-size:13px;font-weight:600;color:#374151;margin-bottom:6px}
+.req::after{content:' *';color:var(--red)}
+.frow input,.frow select,.frow textarea{width:100%;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font:inherit;background:#fff;color:var(--ink)}
+.frow textarea{min-height:80px;resize:vertical}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.fgrid{grid-template-columns:1fr}}
+.err{color:var(--red);font-size:13px;min-height:18px}
+.fbtns{display:flex;gap:10px}
+.btn{padding:9px 16px;border:none;border-radius:8px;font:inherit;font-weight:600;cursor:pointer;background:#eef1f6;color:var(--ink)}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.primary:hover{background:#1d3560}
+.btn.ghost{background:#f3f4f6}
+.btn.ghost.danger{color:var(--red)}
+.btn:hover{filter:brightness(.97)}
+#exArea{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:8px;font:12px/1.5 ui-monospace,Consolas,monospace;min-height:160px;resize:vertical;margin-bottom:12px;background:#fbfcfe}
+.exbtns{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.msg{font-size:13px;min-height:18px;margin-bottom:6px}
+.msg.ok{color:var(--green)}
+.msg.bad{color:var(--red)}
+.divider{border-top:1px solid var(--border);margin:14px 0}
+details{margin-top:12px;font-size:12px;color:var(--muted)}
+details summary{cursor:pointer;font-weight:600}
+details pre{background:#f4f6fa;border:1px solid var(--border);border-radius:8px;padding:10px;overflow:auto;font-size:11px;margin-top:8px;font-family:ui-monospace,Consolas,monospace}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:99}
+#toast.show{opacity:1}
+footer{padding:14px 28px 30px;color:var(--muted);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <div class="header-row">
+    <div>
+      <h1><span class="logo">П</span> Пантеон CRM</h1>
+      <div class="subtitle">Учёт задач по клиентам · Аргус · Зевс · Секретариат · ввод данных через чат (MCP)</div>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="hbtn" id="btnExchange">Обмен данными (MCP)</button>
+      <button type="button" class="hbtn gold" id="btnNewTask">+ Новая задача</button>
+    </div>
+  </div>
+</header>
+
+<div class="toolbar">
+  <div id="tabs"></div>
+  <div class="spacer"></div>
+  <input id="search" type="search" placeholder="Поиск по названию или клиенту…">
+</div>
+
+<main>
+  <div class="stats" id="stats"></div>
+  <div class="board" id="board"></div>
+</main>
+
+<!-- Форма задачи -->
+<div class="overlay" id="overlayForm">
+  <div class="modal">
+    <div class="mhead"><h2 id="formTitle">Новая задача</h2><button type="button" class="x" id="formClose">×</button></div>
+    <div class="frow">
+      <label for="fProject">Проект</label>
+      <select id="fProject"></select>
+    </div>
+    <div class="frow">
+      <label for="fTitle" class="req">Название</label>
+      <input id="fTitle" type="text" placeholder="Например: Подготовить акт сверки">
+    </div>
+    <div class="frow">
+      <label for="fClient" class="req">Контрагент / Клиент</label>
+      <input id="fClient" type="text" placeholder="Например: ООО «Ромашка»">
+    </div>
+    <div class="fgrid">
+      <div class="frow"><label for="fDue">Срок</label><input id="fDue" type="date"></div>
+      <div class="frow"><label for="fStatus">Статус</label><select id="fStatus"></select></div>
+    </div>
+    <div class="frow">
+      <label for="fDesc">Описание</label>
+      <textarea id="fDesc" placeholder="Детали, договорённости, суммы…"></textarea>
+    </div>
+    <div class="err" id="formErr"></div>
+    <div class="fbtns">
+      <button type="button" class="btn primary" id="formSave">Сохранить</button>
+      <button type="button" class="btn" id="formCancel">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<!-- Обмен данными -->
+<div class="overlay" id="overlayEx">
+  <div class="modal wide">
+    <div class="mhead"><h2>Обмен данными (чат / MCP)</h2><button type="button" class="x" id="exClose">×</button></div>
+    <p class="hint">Ввод данных через чат: продиктуйте задачи ассистенту в чате — он соберёт их в JSON формата «panteon-export» (пример ниже). Вставьте этот JSON в поле и нажмите «Импортировать JSON» — задачи появятся на доске. Кнопка «Экспортировать JSON» выгружает все задачи: скопируйте или скачайте их и отправьте в чат для обработки.</p>
+    <textarea id="exArea" placeholder="Вставьте JSON сюда…"></textarea>
+    <div class="exbtns">
+      <button type="button" class="btn primary" id="btnImport">Импортировать JSON</button>
+      <button type="button" class="btn" id="btnExport">Экспортировать JSON</button>
+      <button type="button" class="btn" id="btnCopy">Скопировать</button>
+      <button type="button" class="btn" id="btnDownload">Скачать JSON</button>
+    </div>
+    <div class="msg" id="exMsg"></div>
+    <div class="divider"></div>
+    <p class="hint">Формат задачи: project — «Аргус», «Зевс» или «Секретариат»; title — название; client — контрагент/клиент (обязательно); status — «Новые», «В работе» или «Готово»; due — срок (ГГГГ-ММ-ДД); desc — описание. При импорте задачи с существующим id обновляются.</p>
+    <div class="exbtns">
+      <button type="button" class="btn ghost" id="btnDemo">Заполнить примерами</button>
+      <button type="button" class="btn ghost danger" id="btnClear">Очистить все данные</button>
+    </div>
+    <details>
+      <summary>Пример JSON</summary>
+      <pre>{
+  "type": "panteon-export",
+  "version": 1,
+  "tasks": [
+    {
+      "id": "uuid-задачи",
+      "project": "Аргус",
+      "title": "Подготовить акт сверки",
+      "client": "ООО «Ромашка»",
+      "status": "Новые",
+      "created": "2026-01-10T09:00:00.000Z",
+      "due": "2026-01-20",
+      "desc": "Акт сверки за 4 квартал"
+    }
+  ]
+}</pre>
+    </details>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<footer>Данные хранятся локально в этом браузере (localStorage, ключ «panteon_tasks_v1»). Для резервной копии и переноса используйте «Обмен данными» → экспорт JSON. <span id="statTotal"></span></footer>
+
+<script>
+(function(){
+'use strict';
+var STORAGE_KEY='panteon_tasks_v1';
+var PROJECTS=['Аргус','Зевс','Секретариат'];
+var STATUSES=['Новые','В работе','Готово'];
+var DOT={'Новые':'blue','В работе':'amber','Готово':'green'};
+var storageOk=true;
+var tasks=[];
+var currentProject='Все проекты';
+var searchTerm='';
+var editingId=null;
+
+function $id(id){ return document.getElementById(id); }
+function uid(){ try{ return 't-'+crypto.randomUUID(); }catch(e){ return 't-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,9); } }
+function todayIso(){ var d=new Date(); var p=function(n){return (n<10?'0':'')+n;}; return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }
+function fmtDate(iso){
+  if(!iso) return '';
+  var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? m[3]+'.'+m[2]+'.'+m[1] : iso;
+}
+function fmtIso(iso){
+  if(!iso) return '';
+  var d=new Date(iso);
+  if(isNaN(d)) return '';
+  var p=function(n){return (n<10?'0':'')+n;};
+  return p(d.getDate())+'.'+p(d.getMonth()+1)+'.'+d.getFullYear();
+}
+function detectStorage(){
+  try{ localStorage.setItem(STORAGE_KEY,'__t'); localStorage.removeItem(STORAGE_KEY); return true; }
+  catch(e){ return false; }
+}
+function loadTasks(){
+  if(!storageOk) return [];
+  try{
+    var raw=localStorage.getItem(STORAGE_KEY);
+    if(!raw) return [];
+    var arr=JSON.parse(raw);
+    if(!Array.isArray(arr)) return [];
+    return arr.filter(function(t){ return t && typeof t==='object' && typeof t.title==='string' && t.title; }).map(function(t){
+      return {
+        id: typeof t.id==='string'&&t.id ? t.id : uid(),
+        project: PROJECTS.indexOf(t.project)>=0 ? t.project : 'Аргус',
+        title: t.title,
+        client: typeof t.client==='string' ? t.client : 'Не указан',
+        status: STATUSES.indexOf(t.status)>=0 ? t.status : 'Новые',
+        created: t.created || new Date().toISOString(),
+        due: typeof t.due==='string' ? t.due : '',
+        desc: typeof t.desc==='string' ? t.desc : ''
+      };
+    });
+  }catch(e){ return []; }
+}
+function saveTasks(){
+  if(!storageOk) return;
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); }
+  catch(e){ toast('Сохранение недоступно в этом браузере'); }
+}
+function buildExport(){ return { type:'panteon-export', version:1, tasks:tasks }; }
+
+function normalizeTask(raw){
+  if(!raw || typeof raw!=='object') return null;
+  var title=typeof raw.title==='string'?raw.title.trim():'';
+  var client=typeof raw.client==='string'?raw.client.trim():'';
+  if(!title||!client) return null;
+  if(PROJECTS.indexOf(raw.project)<0) return null;
+  return {
+    id: (typeof raw.id==='string'&&raw.id)?raw.id:uid(),
+    project: raw.project,
+    title: title.slice(0,300),
+    client: client.slice(0,200),
+    status: STATUSES.indexOf(raw.status)>=0?raw.status:'Новые',
+    created: (typeof raw.created==='string'&&raw.created)?raw.created:new Date().toISOString(),
+    due: (typeof raw.due==='string')?raw.due:'',
+    desc: (typeof raw.desc==='string')?raw.desc:''
+  };
+}
+function mergeTasks(incoming){
+  var added=0, updated=0, rejected=0, errs=[];
+  incoming.forEach(function(raw){
+    var t=normalizeTask(raw);
+    if(!t){ rejected++; errs.push('задача без названия, клиента или с неизвестным проектом'); return; }
+    var i=tasks.findIndex(function(x){ return x.id===t.id; });
+    if(i>=0){ tasks[i]=t; updated++; } else { tasks.push(t); added++; }
+  });
+  return { added:added, updated:updated, rejected:rejected, errs:errs };
+}
+function parseImport(text){
+  var data;
+  try{ data=JSON.parse(text); }
+  catch(err){ return { ok:false, error:'Некорректный JSON: '+err.message }; }
+  if(!data || typeof data!=='object' || Array.isArray(data)) return { ok:false, error:'Ожидается объект формата panteon-export.' };
+  if(data.type!=='panteon-export') return { ok:false, error:'Не тот формат: поле type должно быть "panteon-export".' };
+  if(data.version!==1) return { ok:false, error:'Неподдерживаемая версия формата: '+data.version };
+  if(!Array.isArray(data.tasks)) return { ok:false, error:'Ожидался массив tasks.' };
+  return { ok:true, tasks:data.tasks };
+}
+
+function visibleTasks(){
+  var list=tasks.filter(function(t){
+    if(currentProject!=='Все проекты' && t.project!==currentProject) return false;
+    if(searchTerm && (t.title+' '+t.client).toLowerCase().indexOf(searchTerm)<0) return false;
+    return true;
+  });
+  list.sort(function(a,b){ return (b.created||'').localeCompare(a.created||''); });
+  return list;
+}
+function renderTabs(){
+  var names=['Все проекты','Аргус','Зевс','Секретариат'];
+  $id('tabs').innerHTML=names.map(function(n){
+    var c=n==='Все проекты'?tasks.length:tasks.filter(function(t){return t.project===n;}).length;
+    return '<button type="button" class="tab'+(currentProject===n?' active':'')+'" data-project="'+n+'">'+n+' <span class="cnt">('+c+')</span></button>';
+  }).join('');
+}
+function renderStats(){
+  var v=visibleTasks();
+  var c={'Новые':0,'В работе':0,'Готово':0};
+  v.forEach(function(t){ if(c[t.status]!==undefined) c[t.status]++; });
+  $id('stats').textContent='Показано: '+v.length+' из '+tasks.length+' · Новые: '+c['Новые']+' · В работе: '+c['В работе']+' · Готово: '+c['Готово'];
+  $id('statTotal').textContent=tasks.length?('Всего задач: '+tasks.length+'.'):'';
+}
+function cardEl(t){
+  var el=document.createElement('article');
+  el.className='card'; el.draggable=true; el.setAttribute('data-id',t.id);
+  el.addEventListener('dragstart',function(ev){ ev.dataTransfer.setData('text/plain',t.id); el.classList.add('dragging'); });
+  el.addEventListener('dragend',function(){ el.classList.remove('dragging'); });
+
+  var top=document.createElement('div'); top.className='card-top';
+  if(currentProject==='Все проекты'){
+    var pr=document.createElement('span'); pr.className='proj'; pr.textContent=t.project; top.appendChild(pr);
+  }
+  if(t.due){
+    var d=document.createElement('span');
+    var over=t.due<todayIso() && t.status!=='Готово';
+    d.className=over?'due overdue':'due';
+    d.textContent=over?('Просрочено: '+fmtDate(t.due)):('Срок: '+fmtDate(t.due));
+    top.appendChild(d);
+  }
+  el.appendChild(top);
+
+  var h=document.createElement('h3'); h.className='card-title'; h.textContent=t.title; el.appendChild(h);
+  var cl=document.createElement('span'); cl.className='client'; cl.textContent='Клиент: '+t.client; el.appendChild(cl);
+  if(t.desc){ var dsc=document.createElement('p'); dsc.className='desc'; dsc.textContent=t.desc; el.appendChild(dsc); }
+  var meta=document.createElement('div'); meta.className='created'; meta.textContent='Создана: '+fmtIso(t.created); el.appendChild(meta);
+
+  var act=document.createElement('div'); act.className='card-actions';
+  var ss=document.createElement('select'); ss.className='statusSel';
+  STATUSES.forEach(function(s){ var o=document.createElement('option'); o.value=s; o.textContent=s; if(s===t.status) o.selected=true; ss.appendChild(o); });
+  ss.addEventListener('change',function(){ t.status=ss.value; saveTasks(); renderAll(); toast('Статус: '+t.status); });
+  act.appendChild(ss);
+  var be=document.createElement('button'); be.type='button'; be.className='mini'; be.textContent='Изменить';
+  be.addEventListener('click',function(){ openTaskDialog(t); });
+  var bd=document.createElement('button'); bd.type='button'; bd.className='mini danger'; bd.textContent='Удалить';
+  bd.addEventListener('click',function(){
+    if(confirm('Удалить задачу «'+t.title+'»?')){
+      tasks=tasks.filter(function(x){ return x.id!==t.id; });
+      saveTasks(); renderAll(); toast('Задача удалена');
+    }
+  });
+  act.appendChild(be); act.appendChild(bd); el.appendChild(act);
+  return el;
+}
+function renderBoard(){
+  var today=todayIso();
+  var v=visibleTasks();
+  $id('board').innerHTML='';
+  STATUSES.forEach(function(st){
+    var col=document.createElement('section');
+    col.className='col';
+    var items=v.filter(function(t){ return t.status===st; });
+    col.innerHTML='<h2 class="col-h"><span class="dot dot-'+DOT[st]+'"></span>'+st+' <span class="cnt">'+items.length+'</span></h2><div class="col-body"></div>';
+    var body=col.querySelector('.col-body');
+    if(items.length===0){ var e=document.createElement('div'); e.className='empty'; e.textContent='Нет задач'; body.appendChild(e); }
+    items.forEach(function(t){ body.appendChild(cardEl(t)); });
+    col.addEventListener('dragover',function(ev){ ev.preventDefault(); col.classList.add('over'); });
+    col.addEventListener('dragleave',function(){ col.classList.remove('over'); });
+    col.addEventListener('drop',function(ev){
+      ev.preventDefault(); col.classList.remove('over');
+      var id=ev.dataTransfer.getData('text/plain');
+      if(!id) return;
+      tasks.forEach(function(t){
+        if(t.id===id && t.status!==st){
+          t.status=st; saveTasks(); renderAll(); toast('Статус: '+t.status);
+        }
+      });
+    });
+    $id('board').appendChild(col);
+  });
+}
+function renderAll(){ renderTabs(); renderBoard(); renderStats(); }
+
+var toastTimer=null;
+function toast(text){
+  var t=$id('toast');
+  t.textContent=text; t.classList.add('show');
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){ t.classList.remove('show'); },2600);
+}
+
+function openOverlay(id){ $id(id).classList.add('open'); }
+function closeOverlays(){
+  $id('overlayForm').classList.remove('open');
+  $id('overlayEx').classList.remove('open');
+  editingId=null;
+}
+$id('btnNewTask').addEventListener('click',function(){ openTaskDialog(null); });
+$id('btnExchange').addEventListener('click',function(){
+  $id('exArea').value=''; $id('exMsg').textContent=''; $id('exMsg').className='msg';
+  openOverlay('overlayEx');
+});
+$id('formClose').addEventListener('click',closeOverlays);
+$id('exClose').addEventListener('click',closeOverlays);
+document.addEventListener('keydown',function(e){ if(e.key==='Escape') closeOverlays(); });
+$id('overlayForm').addEventListener('click',function(e){ if(e.target===this) closeOverlays(); });
+$id('overlayEx').addEventListener('click',function(e){ if(e.target===this) closeOverlays(); });
+
+function fillSelects(){
+  var p=$id('fProject');
+  p.innerHTML='';
+  PROJECTS.forEach(function(x){ var o=document.createElement('option'); o.value=x; o.textContent=x; p.appendChild(o); });
+  var s=$id('fStatus');
+  s.innerHTML='';
+  STATUSES.forEach(function(x){ var o=document.createElement('option'); o.value=x; o.textContent=x; s.appendChild(o); });
+}
+function openTaskDialog(t){
+  editingId=t?t.id:null;
+  $id('formTitle').textContent=t?'Редактирование задачи':'Новая задача';
+  $id('fProject').value=t?t.project:(currentProject!=='Все проекты'?currentProject:'Аргус');
+  $id('fTitle').value=t?t.title:'';
+  $id('fClient').value=t?t.client:'';
+  $id('fDue').value=t&&t.due?t.due:'';
+  $id('fStatus').value=t?t.status:'Новые';
+  $id('fDesc').value=t?t.desc:'';
+  $id('formErr').textContent='';
+  openOverlay('overlayForm');
+  $id('fTitle').focus();
+}
+$id('formSave').addEventListener('click',function(){
+  var title=$id('fTitle').value.trim();
+  var client=$id('fClient').value.trim();
+  var errs=[];
+  if(!title) errs.push('укажите название');
+  if(!client) errs.push('поле «Контрагент / Клиент» обязательно');
+  if(PROJECTS.indexOf($id('fProject').value)<0) errs.push('выберите проект');
+  if(errs.length){ $id('formErr').textContent='Ошибка: '+errs.join('; ')+'.'; return; }
+  var data={
+    project:$id('fProject').value,
+    title:title,
+    client:client,
+    status:$id('fStatus').value,
+    due:$id('fDue').value,
+    desc:$id('fDesc').value.trim()
+  };
+  if(editingId){
+    tasks.forEach(function(t){
+      if(t.id===editingId){
+        t.title=data.title; t.client=data.client; t.project=data.project;
+        t.status=data.status; t.due=data.due; t.desc=data.desc;
+      }
+    });
+    toast('Задача обновлена');
+  } else {
+    data.id=uid(); data.created=new Date().toISOString();
+    tasks.unshift(data);
+    toast('Задача добавлена');
+  }
+  saveTasks(); closeOverlays(); renderAll();
+});
+$id('formCancel').addEventListener('click',closeOverlays);
+
+$id('search').addEventListener('input',function(){ searchTerm=this.value.trim().toLowerCase(); renderAll(); });
+
+function exMsg(ok,text){
+  var m=$id('exMsg');
+  m.className='msg '+(ok?'ok':'bad');
+  m.textContent=text;
+}
+$id('btnImport').addEventListener('click',function(){
+  var raw=$id('exArea').value.trim();
+  if(!raw){ exMsg(false,'Вставьте JSON в поле выше.'); return; }
+  var p=parseImport(raw);
+  if(!p.ok){ exMsg(false,p.error); return; }
+  var r=mergeTasks(p.tasks);
+  saveTasks(); renderAll();
+  var msg='Импорт завершён: добавлено '+r.added+', обновлено '+r.updated+
+    (r.rejected?', отклонено '+r.rejected:'')+'. Всего задач: '+tasks.length+'.';
+  if(r.errs.length) msg+=' Причины: '+r.errs.slice(0,2).join('; ')+'.';
+  exMsg(true,msg);
+});
+$id('btnExport').addEventListener('click',function(){
+  $id('exArea').value=JSON.stringify(buildExport(),null,2);
+  exMsg(true,'Экспорт сформирован: '+tasks.length+' задач(и). Скопируйте текст или скачайте файл.');
+});
+$id('btnCopy').addEventListener('click',function(){
+  var ta=$id('exArea');
+  if(!ta.value){ ta.value=JSON.stringify(buildExport(),null,2); }
+  ta.focus(); ta.select();
+  var ok=false;
+  try{ ok=document.execCommand('copy'); }catch(e){ ok=false; }
+  if(!ok && navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(ta.value).then(function(){ exMsg(true,'JSON скопирован в буфер обмена.'); },function(){ exMsg(true,'Текст выделен — скопируйте вручную (Ctrl+C).'); });
+    return;
+  }
+  exMsg(ok, ok?'JSON скопирован в буфер обмена.':'Не удалось скопировать — выделите текст вручную (Ctrl+C).');
+});
+$id('btnDownload').addEventListener('click',function(){
+  var text=$id('exArea').value;
+  if(!text){ text=JSON.stringify(buildExport(),null,2); $id('exArea').value=text; }
+  var blob=new Blob([text],{type:'application/json;charset=utf-8'});
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='panteon-export.json';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(a.href);
+  exMsg(true,'Файл panteon-export.json скачан.');
+});
+$id('btnDemo').addEventListener('click',function(){
+  if(tasks.length && !confirm('Добавить примеры задач? Существующие данные сохранятся.')) return;
+  var now=new Date().toISOString();
+  function mk(project,title,client,status,due,desc){
+    return { id:uid(), project:project, title:title, client:client, status:status, created:now, due:due||'', desc:desc||'' };
+  }
+  var demo=[
+    mk('Аргус','Подготовить коммерческое предложение','ООО «Ромашка»','В работе','2027-01-10','Согласовать состав работ и сроки.'),
+    mk('Аргус','Обновить договор поставки','ИП Иванов И.И.','Новые','2027-01-15','Внести новые реквизиты и условия оплаты.'),
+    mk('Зевс','Сформировать отчётность за квартал','ООО «Строймонтаж»','Новые','2027-01-20','Собрать данные по счётам и платежам.'),
+    mk('Зевс','Сверка взаиморасчётов','АО «Вектор»','В работе','2026-12-20','Расхождение по счёту №145 — уточнить у бухгалтерии.'),
+    mk('Секретариат','Организовать совещание с партнёрами','ООО «Ромашка»','Готово','','Протокол совещания направлен участникам.'),
+    mk('Секретариат','Оформить доверенность','ИП Иванов И.И.','Новые','2027-01-08','Проверить полномочия и сроки действия.')
+  ];
+  tasks=tasks.concat(demo);
+  saveTasks(); renderAll();
+  exMsg(true,'Добавлено примеров: '+demo.length+'.');
+});
+$id('btnClear').addEventListener('click',function(){
+  if(!confirm('Удалить ВСЕ задачи? Действие необратимо. Сначала можно сделать экспорт JSON.')) return;
+  tasks=[]; saveTasks(); renderAll();
+  exMsg(true,'Все данные удалены.');
+});
+
+storageOk=detectStorage();
+tasks=loadTasks();
+fillSelects();
+renderAll();
+if(!storageOk) toast('Сохранение недоступно — данные будут только до перезагрузки страницы');
+})();
+</script>
+</body>
+</html>
