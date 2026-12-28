@@ -1,0 +1,340 @@
+  return new Intl.NumberFormat('ru-RU').format(Math.round(Number(n) || 0)) + ' ' + curSym();
+}
+function moneyShort(n){
+  n = Number(n) || 0;
+  if(Math.abs(n) >= 1e6) return (n/1e6).toLocaleString('ru-RU', {maximumFractionDigits:1}) + ' млн';
+  if(Math.abs(n) >= 1e3) return Math.round(n/1e3) + ' тыс';
+  return String(Math.round(n));
+}
+
+/* ---------- Хранилище ---------- */
+const LS_KEY = 'panteon_crm_v1';
+let DB = null;               // {users:[], session:userId|null}
+const VIEWS = {}, BINDINGS = {};
+const state = {
+  user: null,               // текущий пользователь
+  db: null,                 // его данные (ссылка на user.db)
+  view: 'dash',
+  dealMode: 'kanban',
+  taskFilter: 'open',
+  contactFilter: 'all',
+  addMenuOpen: false,
+};
+
+function migrateDB(db){
+  /* Задачи: прямой контакт-контрагент (как в amoCRM/Битрикс24). Старые записи
+     получат contactId из своей сделки — сессиями, созданными до v1.1. */
+  if(db.tasks && Array.isArray(db.tasks)){
+    db.tasks.forEach(t => {
+      if(t.contactId !== undefined) return;
+      const d = db.deals && db.deals.find(x => x && x.id === t.dealId);
+      t.contactId = d && d.contactId ? d.contactId : null;
+    });
+  }
+}
+function loadDB(){
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    if(raw){ DB = JSON.parse(raw); if(!DB || !Array.isArray(DB.users)) DB = null; }
+  }catch(e){ DB = null; }
+  if(!DB) DB = {users:[], session:null};
+  if(DB && DB.users) DB.users.forEach(u => { if(u && u.db){ migrateDB(u.db); } });
+}
+function saveDB(){
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(DB)); }
+  catch(e){ toast('warn', 'Не сохранено', 'Хранилище недоступно (приватный режим браузера?)'); }
+}
+const S = () => (state.user && state.user.settings) || {theme:'dark', currency:'RUB'};
+function logAct(type, text){
+  if(!state.db) return;
+  state.db.activities.unshift({id:uid(), at:isoNow(), type, text});
+  if(state.db.activities.length > 250) state.db.activities.length = 250;
+}
+
+/* ---------- Демо-данные (Аргус · Зевс · Секретариат) ---------- */
+function seedDB(){
+  const T = todayStr();
+  const db = {
+    projects: [
+      {id:'pj-argus', name:'Аргус', emoji:'👁️', color:'#4f7cff', status:'active', progress:78,
+       budget:1500000, spent:940000, deadline:'2027-02-28', createdAt:'2026-07-14T10:00:00Z',
+       description:'Платформа мониторинга и сквозной аналитики: живые дашборды, отчёты по сделкам, интеграции. Крыло всевидящего — каждая сделка как на ладони.'},
+      {id:'pj-zeus', name:'Зевс', emoji:'⚡', color:'#f5a524', status:'active', progress:64,
+       budget:2400000, spent:1120000, deadline:'2027-04-15', createdAt:'2026-08-02T09:30:00Z',
+       description:'Центр управления и автоматизации: регламенты, согласования, контроль сроков. Молния бьёт точно в цель — ни один дедлайн не пройдёт мимо.'},
+      {id:'pj-secret', name:'Секретариат', emoji:'🗂️', color:'#31c48d', status:'active', progress:90,
+       budget:800000, spent:210000, deadline:'2026-12-31', createdAt:'2026-09-01T12:00:00Z',
+       description:'Единый реестр контактов, заметок и документов. Порядок в данных — порядок в делах.'},
+    ],
+    contacts: [
+      {id:'ct-anna', name:'Анна Соколова', company:'ООО «Ромашка Диджитал»', role:'Директор по маркетингу',
+       email:'anna@romashka.ru', phone:'+7 916 201-45-88', telegram:'@anna_s', projectId:'pj-argus',
+       status:'client', tags:['vip','маркетинг'], source:'Выставка', createdAt:'2026-08-12T11:20:00Z',
+       note:'Любит короткие демо и цифры. Решение принимает быстро, если показать выгоду в деньгах.'},
+      {id:'ct-pavel', name:'Павел Синицын', company:'«Синица Тех»', role:'CTO', email:'pavel@sinitsa.io',
+       phone:'+7 903 118-33-90', telegram:'@psinitsa', projectId:'pj-argus', status:'client',
+       tags:['тех', 'интеграции'], source:'Рекомендация', createdAt:'2026-09-03T15:40:00Z',
+       note:'Технический специалист, задаёт острые вопросы по API. Ценит документацию.'},
+      {id:'ct-elena', name:'Елена Морозова', company:'«МорозКонсалт»', role:'Управляющий партнёр',
+       email:'e.morozova@morozconsult.ru', phone:'+7 925 640-19-02', telegram:'', projectId:'pj-zeus',
+       status:'lead', tags:['b2b', 'консалтинг'], source:'Сайт', createdAt:'2026-10-11T10:05:00Z',
+       note:'Ищет замену текущему процессу согласований. Бюджет согласовывает с советом партнёров.'},
+      {id:'ct-igor', name:'Игорь Волков', company:'«Волков Групп»', role:'Инвестор', email:'igor@volkov.group',
+       phone:'+7 985 777-12-34', telegram:'@volkov_i', projectId:'pj-zeus', status:'lead',
+       tags:['инвестор', 'enterprise'], source:'Рекомендация', createdAt:'2026-11-02T18:15:00Z',
+       note:'Интересуется аудитом процессов перед инвестиционным решением. Важен статус и отчётность.'},
+      {id:'ct-dmitry', name:'Дмитрий Орлов', company:'«Орлов и партнёры»', role:'Управляющий партнёр',
+       email:'d.orlov@orlovpartners.ru', phone:'+7 499 255-00-71', telegram:'@orlov_d', projectId:'pj-secret',
+       status:'partner', tags:['юристы', 'документы'], source:'Прямой контакт', createdAt:'2026-09-18T13:30:00Z',
+       note:'Наш внешний юрист. Аккуратен в формулировках, просит всё письменно.'},
+      {id:'ct-maria', name:'Мария Лебедева', company:'«Лебедь Медиа»', role:'Главный редактор',
+       email:'maria@lebed.media', phone:'+7 926 350-77-61', telegram:'@lebed_m', projectId:'pj-zeus',
+       status:'client', tags:['медиа', 'пр'], source:'Соцсети', createdAt:'2026-10-25T09:50:00Z',
+       note:'Ведёт наш блог. Дедлайн-чувствительна: сдаёт всегда вовремя и того же ждает от нас.'},
+      {id:'ct-olga', name:'Ольга Кравцова', company:'ИП Кравцова', role:'Бухгалтер', email:'olga@kravtsova.pro',
+       phone:'+7 962 441-23-58', telegram:'', projectId:'pj-secret', status:'partner',
+       tags:['финансы', 'отчётность'], source:'Прямой контакт', createdAt:'2026-09-05T16:10:00Z',
+       note:'Ведёт учёт по всем трём проектам. Просит закрывающие документы не позже 5 числа.'},
+      {id:'ct-sergey', name:'Сергей Гончар', company:'«Гончар и сыновья»', role:'Коммерческий директор',
+       email:'s.gonchar@gonchar.ru', phone:'+7 917 300-84-26', telegram:'@gonchar_s', projectId:'pj-zeus',
+       status:'lead', tags:['производство'], source:'Холодный звонок', createdAt:'2026-11-20T12:25:00Z',
+       note:'Сравнивает нас с двумя конкурентами. Скидок ждёт, но платит вовремя.'},
+    ],
+    deals: [
+      {id:'dl-1', title:'Аналитический дашборд v2 — Ромашка Диджитал', projectId:'pj-argus', contactId:'ct-anna',
+       amount:850000, stage:'proposal', expClose:'2026-12-20', source:'Выставка', priority:2,
+       nextStep:'Отправить КП после демо', createdAt:'2026-09-22T10:00:00Z', updatedAt:'2026-12-05T10:00:00Z'},
+      {id:'dl-2', title:'Интеграция CRM — Синица Тех', projectId:'pj-argus', contactId:'ct-pavel',
+       amount:420000, stage:'negotiation', expClose:'2026-12-28', source:'Рекомендация', priority:2,
+       nextStep:'Созвон по API 9 декабря', createdAt:'2026-10-14T12:00:00Z', updatedAt:'2026-12-04T09:00:00Z'},
+      {id:'dl-3', title:'Автоматизация согласований — МорозКонсалт', projectId:'pj-zeus', contactId:'ct-elena',
+       amount:1200000, stage:'qualified', expClose:'2027-01-31', source:'Сайт', priority:1,
+       nextStep:'Подготовить КП и встретиться с советом', createdAt:'2026-08-06T11:30:00Z', updatedAt:'2026-12-01T16:00:00Z'},
+      {id:'dl-4', title:'Годовой аудит процессов — Волков Групп', projectId:'pj-zeus', contactId:'ct-igor',
+       amount:2500000, stage:'new', expClose:'2027-02-15', source:'Рекомендация', priority:1,
+       nextStep:'Собрать материалы по нормативам', createdAt:'2026-07-21T14:20:00Z', updatedAt:'2026-11-28T13:00:00Z'},
+      {id:'dl-5', title:'Реестр документов — Орлов и партнёры', projectId:'pj-secret', contactId:'ct-dmitry',
+       amount:180000, stage:'won', expClose:'2026-11-30', source:'Прямой контакт', priority:3,
+       nextStep:'Закрыто, подписан акт', createdAt:'2026-09-10T09:15:00Z', updatedAt:'2026-11-28T18:00:00Z'},
+      {id:'dl-6', title:'Подписка «Пантеон Pro» — Лебедь Медиа', projectId:'pj-zeus', contactId:'ct-maria',
+       amount:96000, stage:'negotiation', expClose:'2026-12-15', source:'Соцсети', priority:3,
+       nextStep:'Ждём ответа после демо', createdAt:'2026-11-11T10:45:00Z', updatedAt:'2026-12-03T11:00:00Z'},
+      {id:'dl-7', title:'Разовый аудит — Гончар и сыновья', projectId:'pj-zeus', contactId:'ct-sergey',
+       amount:350000, stage:'lost', expClose:'2026-10-30', source:'Холодный звонок', priority:3,
+       nextStep:'Ушли к конкуренту по цене', createdAt:'2026-09-02T15:35:00Z', updatedAt:'2026-11-05T12:00:00Z'},
+      {id:'dl-8', title:'Обучение команды — Ромашка Диджитал', projectId:'pj-argus', contactId:'ct-anna',
+       amount:150000, stage:'won', expClose:'2026-11-15', source:'Выставка', priority:3,
+       nextStep:'Закрыто, чек оплачен', createdAt:'2026-10-05T13:50:00Z', updatedAt:'2026-11-16T10:00:00Z'},
+      {id:'dl-9', title:'Миграция данных — Синица Тех', projectId:'pj-argus', contactId:'ct-pavel',
+       amount:260000, stage:'new', expClose:'2027-01-31', source:'Рекомендация', priority:2,
+       nextStep:'Оценить объём данных', createdAt:'2026-12-07T10:30:00Z', updatedAt:'2026-12-07T10:30:00Z'},
+      {id:'dl-10', title:'Бухгалтерская интеграция — ИП Кравцова', projectId:'pj-secret', contactId:'ct-olga',
+       amount:90000, stage:'proposal', expClose:'2026-12-25', source:'Прямой контакт', priority:2,
+       nextStep:'Показать макет выгрузки', createdAt:'2026-10-20T16:05:00Z', updatedAt:'2026-12-02T09:40:00Z'},
+      {id:'dl-11', title:'Пилот «Аргус-лайт» — МорозКонсалт', projectId:'pj-argus', contactId:'ct-elena',
+       amount:75000, stage:'won', expClose:'2026-10-20', source:'Сайт', priority:3,
+       nextStep:'Закрыто, пилот прошёл', createdAt:'2026-08-18T12:10:00Z', updatedAt:'2026-10-21T10:00:00Z'},
+      {id:'dl-12', title:'Расширение лицензий — Волков Групп', projectId:'pj-zeus', contactId:'ct-igor',
+       amount:640000, stage:'negotiation', expClose:'2027-01-20', source:'Рекомендация', priority:2,
+       nextStep:'Уточнить количество мест', createdAt:'2026-11-24T11:00:00Z', updatedAt:'2026-12-06T15:30:00Z'},
+    ],
+    tasks: [
+      {id:'tk-1', title:'Утвердить макет дашборда v2 с Анной', projectId:'pj-argus', dealId:'dl-1',
+       due:'2026-12-10', done:false, priority:2, createdAt:'2026-12-02T10:00:00Z'},
+      {id:'tk-2', title:'Отправить КП МорозКонсалт', projectId:'pj-zeus', dealId:'dl-3',
+       due:'2026-12-12', done:false, priority:1, createdAt:'2026-12-01T09:30:00Z'},
+      {id:'tk-3', title:'Созвон по API с Синица Тех', projectId:'pj-argus', dealId:'dl-2',
+       due:'2026-12-09', done:false, priority:2, createdAt:'2026-12-04T14:00:00Z'},
+      {id:'tk-4', title:'Подготовить закрывающие документы за пилот', projectId:'pj-secret', dealId:'dl-11',
+       due:'2026-12-05', done:false, priority:1, createdAt:'2026-11-30T11:15:00Z'},
+      {id:'tk-5', title:'Обновить прайс-лист на 2027 год', projectId:null, dealId:null,
+       due:'2026-12-15', done:false, priority:3, createdAt:'2026-12-06T10:20:00Z'},
+      {id:'tk-6', title:'Встреча с Волковым — скоуп аудита', projectId:'pj-zeus', dealId:'dl-4',
+       due:'2026-12-18', done:false, priority:2, createdAt:'2026-12-05T16:45:00Z'},
+      {id:'tk-7', title:'Проверить договор Гончара (юрист)', projectId:'pj-secret', dealId:'dl-7',
+       due:'2026-12-03', done:false, priority:3, createdAt:'2026-11-29T13:10:00Z'},
+      {id:'tk-8', title:'Завести карточки контактов с выставки', projectId:'pj-secret', dealId:null,
+       due:'2026-12-08', done:false, priority:2, createdAt:'2026-12-07T18:00:00Z'},
+      {id:'tk-9', title:'Согласовать бюджет Q1 по трём проектам', projectId:'pj-zeus', dealId:null,
+       due:'2027-01-10', done:false, priority:2, createdAt:'2026-12-07T09:00:00Z'},
+      {id:'tk-10', title:'Настроить отчёт по воронке в «Аргусе»', projectId:'pj-argus', dealId:null,
+       due:'2026-12-20', done:false, priority:3, createdAt:'2026-12-03T12:30:00Z'},
+      {id:'tk-11', title:'Демо платформы для Лебедь Медиа', projectId:'pj-zeus', dealId:'dl-6',
+       due:'2026-12-04', done:true, priority:2, createdAt:'2026-11-28T10:00:00Z'},
+      {id:'tk-12', title:'Подписать акт с Орловым', projectId:'pj-secret', dealId:'dl-5',
+       due:'2026-11-28', done:true, priority:2, createdAt:'2026-11-20T15:00:00Z'},
+    ],
+    notes: [
+      {id:'nt-1', title:'Стратегия Q1 2027', body:'Фокус квартала — расширение «Аргуса»:\n— корпоративные дашборды как отдельный продукт;\n— пакет «Пантеон Pro» для команд от 5 человек;\n— цель по воронке: конверсия из «Предложения» в «Успех» ≥ 40%.',
+       color:'blue', pinned:true, projectId:'pj-argus', tags:['стратегия','q1'], createdAt:'2026-12-01T09:00:00Z', updatedAt:'2026-12-06T17:30:00Z'},
+      {id:'nt-2', title:'Идеи по «Зевсу»', body:'Автоматизировать:\n— напоминание за 3 дня до дедлайна сделки;\n— автолог звонков в журнал;\n— шаблоны КП в 3 вариантах: эконом / стандарт / максимум.',
+       color:'amber', pinned:true, projectId:'pj-zeus', tags:['идеи'], createdAt:'2026-11-25T14:20:00Z', updatedAt:'2026-11-30T10:10:00Z'},
+      {id:'nt-3', title:'Контакты с выставки (14 декабря)', body:'Стенд B-12, пройти к 11:00.\nВзять: буклеты 50 шт., демо на планшете, прайс.\nПосле: завести лидов в CRM и написать каждому в течение 24 часов.',
+       color:'green', pinned:false, projectId:'pj-secret', tags:['выставка','план'], createdAt:'2026-12-05T11:40:00Z', updatedAt:'2026-12-05T11:40:00Z'},
+      {id:'nt-4', title:'Цены конкурентов (ноябрь)', body:'— «Кристалл CRM»: от 1 900 ₽/мес за пользователя;\n— «Олимп»: разовая 150 тыс. + 12% в год;\n— «Веста»: бесплатно до 3 сделок, дальше 990 ₽/мес.\nНаша ставка: прозрачный прайс и импорт данных за 5 минут.',
+       color:'blue', pinned:false, projectId:'pj-argus', tags:['конкуренты','цены'], createdAt:'2026-11-15T16:00:00Z', updatedAt:'2026-11-15T16:00:00Z'},
+      {id:'nt-5', title:'Чек-лист перед отпуском (январь)', body:'— передать срочное Ольге (документы);\n— поставить автоответ на почту с 5 по 12 января;\n— перенести все созвоны на 13+;\n— кошелёк и 2FA проверить до вылета.',
+       color:'red', pinned:false, projectId:'pj-secret', tags:['отпуск'], createdAt:'2026-12-07T19:25:00Z', updatedAt:'2026-12-07T19:25:00Z'},
+    ],
+    activities: [
+      {id:'ac-1', at:'2026-12-07T18:30:00Z', type:'task',  text:'Создана задача «Завести карточки контактов с выставки»'},
+      {id:'ac-2', at:'2026-12-06T15:30:00Z', type:'deal',  text:'Сделка «Расширение лицензий — Волков Групп» → стадия «Переговоры»'},
+      {id:'ac-3', at:'2026-12-05T11:40:00Z', type:'note',  text:'Создана заметка «Контакты с выставки (14 декабря)»'},
+      {id:'ac-4', at:'2026-12-04T17:10:00Z', type:'meeting',text:'Демо платформы для «Лебедь Медиа» — прошло успешно'},
+      {id:'ac-5', at:'2026-12-03T11:00:00Z', type:'call',  text:'Звонок Павлу Синицыну: обсуждение интеграции'},
+      {id:'ac-6', at:'2026-12-02T10:00:00Z', type:'task',  text:'Создана задача «Утвердить макет дашборда v2 с Анной»'},
+      {id:'ac-7', at:'2026-12-01T09:00:00Z', type:'note',  text:'Создана заметка «Стратегия Q1 2027»'},
+      {id:'ac-8', at:'2026-11-28T18:00:00Z', type:'deal',  text:'Сделка «Реестр документов — Орлов и партнёры» → «Успех» 🎉'},
+    ],
+  };
+  migrateDB(db);
+  return db;
+}
+
+/* ---------- Хеширование паролей ---------- */
+function simpleHash(s){
+  let h = 0x811c9dc5;
+  for(let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return ('0000000' + (h >>> 0).toString(16)).slice(-8);
+}
+async function sha256hex(str){
+  try{
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  }catch(e){
+    return 'fnv:' + simpleHash(str);
+  }
+}
+const randSalt = () => Math.random().toString(16).slice(2, 10);
+
+/* ---------- Авторизация: экран ---------- */
+function authError(msg, ok){
+  const el = $('#authError');
+  if(!msg){ el.classList.add('hidden'); el.textContent = ''; return; }
+  el.textContent = msg;
+  el.classList.toggle('hidden', !!ok);
+}
+function switchAuthTab(tab){
+  $$('#authTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  $('#formLogin').classList.toggle('hidden', tab !== 'login');
+  $('#formRegister').classList.toggle('hidden', tab !== 'register');
+  authError('');
+  $('#authTitle').textContent = tab === 'login' ? 'Вход в Пантеон' : 'Создание аккаунта';
+  $('#authSub').textContent = tab === 'login' ? 'Войдите, чтобы продолжить работу' : 'Аккаунт появится в этом браузере';
+}
+
+function makeUser(o){
+  return Object.assign({
+    id: uid(), provider: 'email', email: null, name: 'Пользователь',
+    passHash: null, salt: null, github: null, wallet: null,
+    settings: {theme: 'dark', currency: 'RUB'},
+    db: seedDB(), createdAt: isoNow(),
+  }, o);
+}
+const findUserByEmail = em => DB.users.find(u => u.email && u.email.toLowerCase() === String(em||'').toLowerCase());
+const findUserByWallet = addr => DB.users.find(u => u.wallet && u.wallet.address && u.wallet.address.toLowerCase() === String(addr||'').toLowerCase());
+
+function enterApp(user, opts = {}){
+  state.user = user;
+  state.db = user.db;
+  DB.session = user.id;
+  saveDB();
+  applyTheme();
+  $('#authScreen').classList.add('hidden');
+  $('#app').classList.remove('hidden');
+  renderShell();
+  state.view = 'dash';
+  renderView('dash');
+  updateDeadlineBadge();
+  if(opts.fresh){
+    toast('ok', 'Добро пожаловать в Пантеон! 🏛️',
+      'Аккаунт создан, демо-данные проектов Аргус · Зевс · Секретариат загружены. Когда начнёте работать по-настоящему — очистите их в Настройках.');
+  }
+}
+
+async function doRegister(name, email, pass){
+  if(findUserByEmail(email)) { authError('Пользователь с такой почтой уже есть — войдите или укажите другую почту'); return; }
+  const salt = randSalt();
+  const hash = await sha256hex(salt + '::' + pass);
+  const u = makeUser({name: name || email.split('@')[0], email, passHash: hash, salt, provider: 'email'});
+  logActTo(u.db, 'system', 'Аккаунт создан (email). Загружены демо-данные «Аргус · Зевс · Секретариат»');
+  DB.users.push(u);
+  enterApp(u, {fresh: true});
+}
+function logActTo(db, type, text){ db.activities.unshift({id:uid(), at:isoNow(), type, text}); }
+
+async function doLogin(email, pass){
+  const u = findUserByEmail(email);
+  if(!u || !u.passHash){ authError('Неверная почта или пароль'); return; }
+  const hash = await sha256hex(u.salt + '::' + pass);
+  if(hash !== u.passHash){ authError('Неверная почта или пароль'); return; }
+  enterApp(u, {});
+  toast('ok', 'С возвращением! 👋', 'Вы вошли как ' + (u.name || u.email));
+}
+
+/* GitHub: демо-режим (настоящий OAuth требует сервер) */
+function githubAuth(){
+  const login = 'octocat-' + Math.random().toString(16).slice(2, 6);
+  const email = login + '@users.noreply.github.com';
+  const u = makeUser({
+    provider: 'github', email, name: 'Гость GitHub',
+    github: {login, connectedAt: isoNow(), demo: true},
+    passHash: null, salt: null,
+  });
+  logActTo(u.db, 'system', 'Аккаунт создан через GitHub (демо-режим, без сервера)');
+  DB.users.push(u);
+  enterApp(u, {fresh: true});
+  toast('ok', 'Вход через GitHub выполнен 🐙',
+    'Это демо-аккаунт: статичный файл не может провести настоящий OAuth — нужен сервер с клиентским ключом. Как поднять — в Настройках.');
+}
+
+/* Кошелёк: настоящее подключение через window.ethereum */
+async function walletAuth(){
+  const eth = window.ethereum;
+  if(!eth){
+    toast('warn', 'Кошелёк не найден 🦊',
+      'Установите MetaMask (metamask.io), Rabby или Trust Wallet — затем обновите страницу.');
+    return;
+  }
+  try{
+    const accounts = await eth.request({method: 'eth_requestAccounts'});
+    if(!accounts || !accounts.length){ toast('warn', 'Кошелёк не подключился', 'Аккаунты не возвращены'); return; }
+    const addr = accounts[0];
+    const chainId = await eth.request({method: 'eth_chainId'});
+    applyWallet(addr, chainId, true);
+  }catch(e){
+    toast('err', 'Кошелёк отклонил запрос', (e && (e.message || String(e))) || '');
+  }
+}
+function applyWallet(addr, chainId, fromAuth){
+  const existing = findUserByWallet(addr);
+  if(existing && fromAuth){
+    existing.wallet = Object.assign({}, existing.wallet, {address: addr, chainId, chainName: CHAINS[chainId] || 'Сеть', connectedAt: isoNow()});
+    if(state.user === existing || !state.user){ enterApp(existing, {}); toast('ok', 'Кошелёк подключён 🔑', 'Вход по адресу ' + shortAddr(addr)); }
+    else { saveDB(); toast('ok', 'Кошелёк подключён 🔑', shortAddr(addr)); }
+    refreshWalletUI();
+    return;
+  }
+  if(!state.user && fromAuth){
+    const u = makeUser({
+      provider: 'wallet', email: null, name: 'Гость ' + addr.slice(0, 6),
+      passHash: null, salt: null,
+      wallet: {address: addr, chainId, chainName: CHAINS[chainId] || 'Сеть', connectedAt: isoNow()},
+    });
+    logActTo(u.db, 'wallet', 'Кошелёк подключён: ' + shortAddr(addr) + ' (' + (CHAINS[chainId] || 'Сеть') + ')');
+    DB.users.push(u);
+    enterApp(u, {fresh: true});
+    toast('ok', 'Вход по кошельку выполнен 🔑',
+      'Аккаунт привязан к адресу ' + shortAddr(addr) + '. Сеть: ' + (CHAINS[chainId] || 'Сеть') + '.');
+  } else if(state.user){
+    state.user.wallet = {address: addr, chainId, chainName: CHAINS[chainId] || 'Сеть', connectedAt: isoNow()};
+    logAct('wallet', 'Кошелёк подключён: ' + shortAddr(addr) + ' (' + (CHAINS[chainId] || 'Сеть') + ')');
+    saveDB();
+    refreshWalletUI();
+    toast('ok', 'Кошелёк подключён 🔑', shortAddr(addr) + ' · ' + (CHAINS[chainId] || 'Сеть'));
+  }
+}
+const shortAddr = a => a ? a.slice(0, 6) + '…' + a.slice(-4) : '';
+
+/* ---------- Тосты ---------- */
+function toast(type, title, text){
